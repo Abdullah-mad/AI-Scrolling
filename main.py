@@ -53,8 +53,9 @@ CLICK_MAX_TIME = 0.7      # Itni dair ke andar pinch chhodo to click
 DRAG_HOLD_TIME = 0.8      # Pinch itni dair pakdo to drag shuru
 DRAG_MOVE_PIXELS = 140    # Pinch pakad kar itna hilao to drag shuru
 CURSOR_SMOOTHING = 0.4    # Cursor kitna smooth chale (0-1, zyada = tez)
-CURSOR_SPEED = 6          # Cursor speed level (1-10, + / - se badlo)
-CURSOR_MARGIN = 0.15      # Camera ke kinaron ka hissa jo screen se bahar hai
+CURSOR_SPEED = 7          # Cursor speed level (1-10, + / - se badlo)
+CURSOR_MARGIN = 0.12      # Camera ke kinaron ka hissa jo screen se bahar hai
+CURSOR_TOP_MARGIN = 0.03  # Upar wala kinara, cursor screen ke upar tak jaye
 PROCESS_WIDTH = 400       # Detection ke liye frame ki chorai (chhota = tez)
 DETECT_EVERY_N_FRAMES = 1  # Har frame par detection (command foran pakde)
 
@@ -140,8 +141,8 @@ def detect_gesture(points):
 
     # Angootha neeche, baaki fingers band -> window minimize/maximize
     thumb_down = (
-        points[THUMB_TIP][1] > points[THUMB_IP][1] + 0.04
-        and points[THUMB_TIP][1] > points[WRIST][1] + 0.02
+        points[THUMB_TIP][1] > points[THUMB_IP][1] + 0.03
+        and points[THUMB_TIP][1] > points[9][1] + 0.05
     )
     if thumb_down and not (index_open or middle_open or ring_open or pinky_open):
         return "THUMBS_DOWN"
@@ -181,9 +182,10 @@ def map_to_screen(x, y, screen_width, screen_height, margin=CURSOR_MARGIN):
     Camera ke kinaron wala hissa chhor dete hain, taake haath ko
     bohut zyada na hilana pade aur screen ke kone bhi mil jayen.
     """
-    usable = 1 - 2 * margin
-    ratio_x = min(1.0, max(0.0, (x - margin) / usable))
-    ratio_y = min(1.0, max(0.0, (y - margin) / usable))
+    usable_x = 1 - 2 * margin
+    usable_y = 1 - CURSOR_TOP_MARGIN - margin
+    ratio_x = min(1.0, max(0.0, (x - margin) / usable_x))
+    ratio_y = min(1.0, max(0.0, (y - CURSOR_TOP_MARGIN) / usable_y))
     # Kinaron se 5 pixel andar rakho, warna PyAutoGUI ka failsafe ruk jata hai
     screen_x = 5 + ratio_x * (screen_width - 10)
     screen_y = 5 + ratio_y * (screen_height - 10)
@@ -371,9 +373,9 @@ def main():
     with mp_hands.Hands(
         static_image_mode=False,
         max_num_hands=1,
-        model_complexity=0,  # Halka model = tez detection, kam delay
-        min_detection_confidence=0.5,
-        min_tracking_confidence=0.5,
+        model_complexity=1,  # Behtar model, haath ke peeche wala hissa bhi pakde
+        min_detection_confidence=0.4,
+        min_tracking_confidence=0.4,
     ) as hands:
         frame_count = 0
         last_frame_id = 0
@@ -575,13 +577,12 @@ def main():
                 and now - last_window_time >= 1.5
             ):
                 if window_minimized:
-                    pyautogui.hotkey("alt", "space")
-                    pyautogui.press("x")
+                    pyautogui.hotkey("win", "up")
                     window_minimized = False
                     print("Window: maximize")
                 else:
-                    pyautogui.hotkey("alt", "space")
-                    pyautogui.press("n")
+                    pyautogui.hotkey("win", "down")
+                    pyautogui.hotkey("win", "down")
                     window_minimized = True
                     print("Window: minimize")
                 last_window_time = now
