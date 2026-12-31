@@ -16,8 +16,7 @@ scroll hota hai. Ye ek Computer Vision project hai jo
 | Mutthi band (fist) | Pause — scroll ruk jayega |
 | Pinch (angootha + index finger milao) | Click |
 | Angootha upar (thumbs up) | Cursor Mode on/off |
-| Khula haath (5 fingers) neeche dhakelo | Window minimize |
-| Khula haath (5 fingers) upar uthao | Window maximize / wapas bara |
+| Angootha neeche (thumbs down) | Window minimize, dobara karne se wapas bara |
 | Cursor Mode mein index finger hilao | Cursor hilega |
 | Cursor Mode mein chhota pinch karke foran chhodo | Click |
 | Cursor Mode mein pinch pakad kar hilao | Drag (pinch pakde rakho, chhodne par drop) |

@@ -117,7 +117,7 @@ def detect_gesture(points):
 
     Wapas milne wale naam:
         SCROLL_UP, SCROLL_DOWN, NEXT_TAB, PREV_TAB, NEW_TAB,
-        THUMBS_UP, PAUSE, CLICK, NONE
+        THUMBS_UP, THUMBS_DOWN, PAUSE, CLICK, NONE
     """
     index_open = is_finger_extended(points, INDEX_TIP, INDEX_PIP)
     middle_open = is_finger_extended(points, MIDDLE_TIP, MIDDLE_PIP)
@@ -137,6 +137,14 @@ def detect_gesture(points):
     )
     if thumb_up and not (index_open or middle_open or ring_open or pinky_open):
         return "THUMBS_UP"
+
+    # Angootha neeche, baaki fingers band -> window minimize/maximize
+    thumb_down = (
+        points[THUMB_TIP][1] > points[THUMB_IP][1] + 0.04
+        and points[THUMB_TIP][1] > points[WRIST][1] + 0.02
+    )
+    if thumb_down and not (index_open or middle_open or ring_open or pinky_open):
+        return "THUMBS_DOWN"
 
     # 3) Mutthi: chaaron fingers band -> pause
     if not (index_open or middle_open or ring_open or pinky_open):
@@ -336,8 +344,7 @@ def main():
     last_click_time = 0.0
     last_tab_time = 0.0
     last_toggle_time = 0.0
-    palm_start_y = None
-    palm_start_time = 0.0
+    window_minimized = False
     last_window_time = 0.0
     previous_gesture = "NONE"
     stable_count = 0
@@ -459,10 +466,16 @@ def main():
                         pyautogui.mouseUp()
                         dragging = False
                         hand_lost_frames = 0
-                elif gesture != "THUMBS_UP" and (
+                elif gesture not in ("THUMBS_UP", "THUMBS_DOWN") and (
                     gesture != "PAUSE"
-                    or distance(points[THUMB_TIP], points[INDEX_TIP])
-                    < PINCH_RELEASE_DISTANCE
+                    or dragging
+                    or (
+                        distance(points[THUMB_TIP], points[INDEX_TIP])
+                        < PINCH_RELEASE_DISTANCE
+                        and is_finger_extended(
+                            points, MIDDLE_TIP, MIDDLE_PIP
+                        )
+                    )
                 ):
                     # Tight pinch kabhi PAUSE jaisa lagta hai, use bhi
                     # pinch hi samjho taake drag ruk na jaye
@@ -555,30 +568,24 @@ def main():
                         else:
                             release_frames = 0
 
-            # Khula haath neeche = window minimize, upar = maximize
-            if points is not None and is_open_palm(points):
-                palm_y = points[9][1]
-                if palm_start_y is None:
-                    palm_start_y = palm_y
-                    palm_start_time = now
+            # Angootha neeche = window minimize, dobara = wapas bara
+            if (
+                gesture == "THUMBS_DOWN"
+                and stable_count >= STABLE_FRAMES
+                and now - last_window_time >= 1.5
+            ):
+                if window_minimized:
+                    pyautogui.hotkey("alt", "space")
+                    pyautogui.press("x")
+                    window_minimized = False
+                    print("Window: maximize")
                 else:
-                    action = palm_swipe_action(
-                        palm_start_y, palm_y, now - palm_start_time
-                    )
-                    if action and now - last_window_time >= 1.5:
-                        if action == "minimize":
-                            pyautogui.hotkey("win", "down")
-                        else:
-                            pyautogui.hotkey("win", "up")
-                        last_window_time = now
-                        palm_start_y = palm_y
-                        palm_start_time = now
-                        print("Window:", action)
-                    elif now - palm_start_time > 0.7:
-                        palm_start_y = palm_y
-                        palm_start_time = now
-            else:
-                palm_start_y = None
+                    pyautogui.hotkey("alt", "space")
+                    pyautogui.press("n")
+                    window_minimized = True
+                    print("Window: minimize")
+                last_window_time = now
+                stable_count = 0
 
             # Tab wale gestures dono modes mein chalte hain
             if (
