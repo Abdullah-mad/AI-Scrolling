@@ -33,13 +33,14 @@ Camera wali window ko side par rakho, taake scroll page par ho.
 
 import argparse
 import math
+import threading
 import time
 
 # ---------------------------------------------------------------------------
 # Settings (in values ko apni marzi se change kar sakte ho)
 # ---------------------------------------------------------------------------
 CAMERA_INDEX = 0          # Agar external camera hai to 1 kar ke dekho
-SCROLL_AMOUNT = 8         # Ek dafa mein kitna scroll ho
+SCROLL_AMOUNT = 16        # Ek dafa mein kitna scroll ho
 SCROLL_DELAY = 0.05       # Do scrolls ke darmiyan waqfa (seconds)
 CLICK_COOLDOWN = 0.9      # Do clicks ke darmiyan kam se kam waqfa
 TAB_COOLDOWN = 1.0        # Do tab actions ke darmiyan kam se kam waqfa
@@ -47,6 +48,8 @@ STABLE_FRAMES = 2         # Gesture kitni frames stable rahe tab action ho
 PINCH_DISTANCE = 0.05     # Angootha aur index kitne qareeb hon to pinch
 CURSOR_SMOOTHING = 0.4    # Cursor kitna smooth chale (0-1, zyada = tez)
 CURSOR_MARGIN = 0.15      # Camera ke kinaron ka hissa jo screen se bahar hai
+PROCESS_WIDTH = 480       # Detection ke liye frame ki chorai (chhota = tez)
+DETECT_EVERY_N_FRAMES = 2  # Har doosri frame par detection (delay kam)
 
 # MediaPipe hand landmarks ke numbers
 WRIST = 0
@@ -162,6 +165,46 @@ def smooth_point(previous, target, factor=CURSOR_SMOOTHING):
 # ---------------------------------------------------------------------------
 # Camera wala hissa
 # ---------------------------------------------------------------------------
+class LatestFrameReader:
+    """
+    Camera ko alag thread mein parhta rehta hai aur sirf sab se naya
+    frame rakhta hai. Purane frames phenk diye jate hain, is liye
+    phone wale camera ka delay jama nahi hota.
+    """
+
+    def __init__(self, capture):
+        self.capture = capture
+        self.frame = None
+        self.frame_id = 0
+        self.failed = False
+        self.stopped = False
+        self.lock = threading.Lock()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self):
+        self.thread.start()
+        return self
+
+    def _run(self):
+        while not self.stopped:
+            success, frame = self.capture.read()
+            if not success:
+                self.failed = True
+                break
+            with self.lock:
+                self.frame = frame
+                self.frame_id += 1
+
+    def read(self):
+        with self.lock:
+            return self.frame_id, self.frame
+
+    def stop(self):
+        self.stopped = True
+        self.capture.release()
+        self.thread.join(timeout=1)
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="AI Scrolling - hand gesture scrolling")
     parser.add_argument(
@@ -225,6 +268,7 @@ def main():
         print("- Windows Settings > Privacy > Camera mein permission on hai?")
         return
     print(f"Camera khul gaya hai: {camera_source}")
+    reader = LatestFrameReader(camera).start()
 
     scroll_amount = SCROLL_AMOUNT
     last_scroll_time = 0.0
@@ -257,34 +301,58 @@ def main():
         min_detection_confidence=0.7,
         min_tracking_confidence=0.7,
     ) as hands:
+        frame_count = 0
+        last_frame_id = 0
+        last_gesture = "NONE"
+        last_points = None
+        last_hand_landmarks = None
+
         while True:
-            success, frame = camera.read()
-            if not success:
-                print("Camera se frame nahi mila, program band ho raha hai.")
-                break
+            frame_id, frame = reader.read()
+            if frame is None:
+                if reader.failed:
+                    print("Camera se frame nahi mila, program band ho raha hai.")
+                    break
+                time.sleep(0.01)
+                continue
+            if frame_id == last_frame_id:
+                # Naya frame abhi nahi aaya, purana dobara process na karo
+                time.sleep(0.003)
+                continue
+            last_frame_id = frame_id
+            frame_count += 1
 
             # Mirror view, taake haath hilana natural lage
             frame = cv2.flip(frame, 1)
 
             # Bara frame chhota kar do, detection tez ho jayegi
-            if frame.shape[1] > 640:
-                scale = 640 / frame.shape[1]
+            if frame.shape[1] > PROCESS_WIDTH:
+                scale = PROCESS_WIDTH / frame.shape[1]
                 frame = cv2.resize(
-                    frame, (640, int(frame.shape[0] * scale))
+                    frame, (PROCESS_WIDTH, int(frame.shape[0] * scale))
                 )
-            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            result = hands.process(rgb_frame)
 
-            gesture = "NONE"
-            points = None
+            # Har doosri frame par detection, beech mein pichla result
+            if frame_count % DETECT_EVERY_N_FRAMES == 0:
+                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                result = hands.process(rgb_frame)
+                if result.multi_hand_landmarks:
+                    last_hand_landmarks = result.multi_hand_landmarks[0]
+                    last_points = [
+                        (lm.x, lm.y) for lm in last_hand_landmarks.landmark
+                    ]
+                    last_gesture = detect_gesture(last_points)
+                else:
+                    last_hand_landmarks = None
+                    last_points = None
+                    last_gesture = "NONE"
 
-            if result.multi_hand_landmarks:
-                hand_landmarks = result.multi_hand_landmarks[0]
+            gesture = last_gesture
+            points = last_points
+            if last_hand_landmarks is not None:
                 mp_draw.draw_landmarks(
-                    frame, hand_landmarks, mp_hands.HAND_CONNECTIONS
+                    frame, last_hand_landmarks, mp_hands.HAND_CONNECTIONS
                 )
-                points = [(lm.x, lm.y) for lm in hand_landmarks.landmark]
-                gesture = detect_gesture(points)
 
             # Gesture kuch frames stable rahe tab hi action lo,
             # is se ghalti se scroll/click nahi hota.
@@ -401,7 +469,7 @@ def main():
 
     if dragging:
         pyautogui.mouseUp()
-    camera.release()
+    reader.stop()
     cv2.destroyAllWindows()
     print("AI Scrolling band ho gaya. Allah Hafiz!")
 

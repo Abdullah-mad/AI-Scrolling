@@ -110,11 +110,15 @@ Android par **IP Webcam** app se stream URL bhi chal sakta hai
 - **Gesture pehchana nahi ja raha:** Haath camera se takreeban
   40–70 cm door rakho aur roshni achi rakho. Sirf index finger khuli
   rakho, baaki fingers band.
-- **Detection slow / delay hai:** Phone wale camera (IP Webcam) mein
-  Video preferences mein ja kar resolution **640×480** kar do, is se
-  video halki ho jayegi aur delay kam ho jayega. Phone aur PC ko
-  router ke qareeb rakho. Scroll speed kam lage to camera window
-  mein `+` daba kar barha lo.
+- **Detection slow / delay hai:** Sab se bara farak phone ki setting
+  se padta hai. IP Webcam mein **Video preferences** mein ja kar
+  resolution **640×480** ya **320×240** kar do aur quality bhi kam
+  kar do, is se video halki ho jayegi aur delay bohut kam ho jayega.
+  Phone aur PC ko router ke qareeb rakho aur ek hi Wi-Fi par rakho.
+  Code khud bhi sirf sab se naya frame leta hai, purane frames phenk
+  deta hai, aur detection chhote frame par har doosri frame mein
+  karta hai. Scroll speed kam lage to camera window mein `+` daba
+  kar barha lo, zyada lage to `-` se kam kar lo.
 
 ## Code kaise kaam karta hai
 
