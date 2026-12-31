@@ -152,6 +152,14 @@ def map_to_screen(x, y, screen_width, screen_height, margin=CURSOR_MARGIN):
     return screen_x, screen_y
 
 
+def overlay_layout(frame_width):
+    """Upar wali green patti ka size frame ke hisaab se rakho."""
+    bar_height = max(38, int(frame_width * 0.11))
+    title_scale = max(0.45, frame_width / 850)
+    subtitle_scale = max(0.35, frame_width / 1150)
+    return bar_height, title_scale, subtitle_scale
+
+
 def smooth_point(previous, target, factor=CURSOR_SMOOTHING):
     """Cursor ko jhatke se nahi, narmi se nayi jagah le jao."""
     if previous is None:
@@ -306,6 +314,7 @@ def main():
         last_gesture = "NONE"
         last_points = None
         last_hand_landmarks = None
+        window_sized = False
 
         while True:
             frame_id, frame = reader.read()
@@ -412,7 +421,21 @@ def main():
                             pyautogui.mouseUp()
                             dragging = False
 
-            if stable_count >= STABLE_FRAMES and not cursor_mode:
+            # Tab wale gestures dono modes mein chalte hain
+            if (
+                gesture in ("NEXT_TAB", "PREV_TAB", "NEW_TAB")
+                and stable_count >= STABLE_FRAMES
+                and now - last_tab_time >= TAB_COOLDOWN
+            ):
+                if gesture == "NEXT_TAB":
+                    pyautogui.hotkey("ctrl", "tab")
+                elif gesture == "PREV_TAB":
+                    pyautogui.hotkey("ctrl", "shift", "tab")
+                else:
+                    pyautogui.hotkey("ctrl", "t")
+                last_tab_time = now
+                stable_count = 0  # Ek gesture = sirf ek tab action
+            elif stable_count >= STABLE_FRAMES and not cursor_mode:
                 if gesture == "SCROLL_UP" and now - last_scroll_time >= SCROLL_DELAY:
                     pyautogui.scroll(scroll_amount)
                     last_scroll_time = now
@@ -423,39 +446,42 @@ def main():
                     pyautogui.click()
                     last_click_time = now
                     stable_count = 0  # Ek pinch = sirf ek click
-                elif gesture in ("NEXT_TAB", "PREV_TAB", "NEW_TAB") and (
-                    now - last_tab_time >= TAB_COOLDOWN
-                ):
-                    if gesture == "NEXT_TAB":
-                        pyautogui.hotkey("ctrl", "tab")
-                    elif gesture == "PREV_TAB":
-                        pyautogui.hotkey("ctrl", "shift", "tab")
-                    else:
-                        pyautogui.hotkey("ctrl", "t")
-                    last_tab_time = now
-                    stable_count = 0  # Ek gesture = sirf ek tab action
 
-            # Screen par maloomat dikhao
-            cv2.rectangle(frame, (0, 0), (frame.shape[1], 70), (20, 60, 40), -1)
+            # Screen par maloomat dikhao (chhoti, frame ke size ke hisaab se)
+            bar_height, title_scale, subtitle_scale = overlay_layout(
+                frame.shape[1]
+            )
+            overlay = frame.copy()
+            cv2.rectangle(
+                overlay, (0, 0), (frame.shape[1], bar_height), (20, 60, 40), -1
+            )
+            frame = cv2.addWeighted(overlay, 0.75, frame, 0.25, 0)
             cv2.putText(
                 frame,
-                f"Gesture: {gesture}  Speed: {scroll_amount}  "
-                f"{'CURSOR MODE' if cursor_mode else 'SCROLL MODE'}",
-                (15, 30),
+                f"{gesture} | Speed {scroll_amount} | "
+                f"{'CURSOR' if cursor_mode else 'SCROLL'}",
+                (10, int(bar_height * 0.45)),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.8,
+                title_scale,
                 (255, 255, 255),
-                2,
+                1,
             )
             cv2.putText(
                 frame,
-                "1 scroll | 2/3/4 tabs | Thumb up = cursor mode | Fist pause",
-                (15, 58),
+                "1 scroll | 2/3/4 tabs | Thumb = cursor",
+                (10, int(bar_height * 0.85)),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.55,
+                subtitle_scale,
                 (200, 240, 210),
                 1,
             )
+
+            # Window ko frame ke size par fit karo, kaala hissa nahi aayega
+            if not window_sized:
+                cv2.resizeWindow(
+                    "AI Scrolling - Abdullah", frame.shape[1], frame.shape[0]
+                )
+                window_sized = True
 
             cv2.imshow("AI Scrolling - Abdullah", frame)
 
