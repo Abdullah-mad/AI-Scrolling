@@ -53,9 +53,9 @@ CLICK_MAX_TIME = 0.7      # Itni dair ke andar pinch chhodo to click
 DRAG_HOLD_TIME = 0.8      # Pinch itni dair pakdo to drag shuru
 DRAG_MOVE_PIXELS = 140    # Pinch pakad kar itna hilao to drag shuru
 CURSOR_SMOOTHING = 0.4    # Cursor kitna smooth chale (0-1, zyada = tez)
-CURSOR_SPEED = 7          # Cursor speed level (1-10, + / - se badlo)
-CURSOR_MARGIN = 0.12      # Camera ke kinaron ka hissa jo screen se bahar hai
-CURSOR_TOP_MARGIN = 0.03  # Upar wala kinara, cursor screen ke upar tak jaye
+CURSOR_SPEED = 5          # Cursor speed level (1-10, + / - se badlo)
+CURSOR_MARGIN = 0.16      # Camera ke kinaron ka hissa jo screen se bahar hai
+CURSOR_TOP_MARGIN = 0.18  # Finger itna upar aaye to cursor screen ke upar
 PROCESS_WIDTH = 400       # Detection ke liye frame ki chorai (chhota = tez)
 DETECT_EVERY_N_FRAMES = 1  # Har frame par detection (command foran pakde)
 
@@ -210,9 +210,9 @@ def cursor_smoothing(speed_level, move_distance=0):
     Finger tez hilao to cursor bara jump leta hai, ahista hilao to
     precise rehta hai.
     """
-    base = 0.2 + 0.07 * max(1, min(10, speed_level))
-    boost = min(0.25, move_distance / 4000)
-    return min(0.95, base + boost)
+    base = 0.15 + 0.05 * max(1, min(10, speed_level))
+    boost = min(0.1, move_distance / 8000)
+    return min(0.65, base + boost)
 
 
 def decide_pinch_action(elapsed, movement, released):
@@ -230,6 +230,8 @@ def smooth_point(previous, target, factor=CURSOR_SMOOTHING):
     """Cursor ko jhatke se nahi, narmi se nayi jagah le jao."""
     if previous is None:
         return target
+    if distance(previous, target) < 4:
+        return previous  # Chhoti kaanp par cursor na hile
     return (
         previous[0] + (target[0] - previous[0]) * factor,
         previous[1] + (target[1] - previous[1]) * factor,
@@ -489,9 +491,9 @@ def main():
                     pinch_gap = distance(
                         points[THUMB_TIP], points[INDEX_TIP]
                     )
-                    if pinch_gap < PINCH_RELEASE_DISTANCE:
-                        # Pinch mein angoothe aur index ke darmiyan wala
-                        # nuqta lo, cursor idhar udhar nahi bhagega
+                    if pinch_pending or dragging:
+                        # Sirf pinch pakde hon tab darmiyan wala nuqta lo,
+                        # warna hamesha index finger hi cursor chalaye
                         target_point = (
                             (points[THUMB_TIP][0] + points[INDEX_TIP][0]) / 2,
                             (points[THUMB_TIP][1] + points[INDEX_TIP][1]) / 2,
