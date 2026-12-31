@@ -10,6 +10,9 @@ Gestures:
     4 fingers upar           -> Naya tab (Ctrl + T)
     Mutthi (fist)            -> Pause (koi scroll nahi)
     Pinch (angootha + index) -> Click
+    Angootha upar (thumbs up)-> Cursor Mode on/off
+    Cursor Mode mein index finger hilao -> cursor hilega
+    Cursor Mode mein pinch pakad kar hilao -> drag
     Q dabao                  -> Program band
     + / - dabao              -> Scroll speed kam / zyada
 
@@ -42,10 +45,12 @@ CLICK_COOLDOWN = 0.9      # Do clicks ke darmiyan kam se kam waqfa
 TAB_COOLDOWN = 1.0        # Do tab actions ke darmiyan kam se kam waqfa
 STABLE_FRAMES = 2         # Gesture kitni frames stable rahe tab action ho
 PINCH_DISTANCE = 0.05     # Angootha aur index kitne qareeb hon to pinch
+CURSOR_SMOOTHING = 0.4    # Cursor kitna smooth chale (0-1, zyada = tez)
+CURSOR_MARGIN = 0.15      # Camera ke kinaron ka hissa jo screen se bahar hai
 
 # MediaPipe hand landmarks ke numbers
 WRIST = 0
-THUMB_TIP = 4
+THUMB_IP, THUMB_TIP = 3, 4
 INDEX_MCP, INDEX_PIP, INDEX_TIP = 5, 6, 8
 MIDDLE_PIP, MIDDLE_TIP = 10, 12
 RING_PIP, RING_TIP = 14, 16
@@ -79,7 +84,7 @@ def detect_gesture(points):
 
     Wapas milne wale naam:
         SCROLL_UP, SCROLL_DOWN, NEXT_TAB, PREV_TAB, NEW_TAB,
-        PAUSE, CLICK, NONE
+        THUMBS_UP, PAUSE, CLICK, NONE
     """
     index_open = is_finger_extended(points, INDEX_TIP, INDEX_PIP)
     middle_open = is_finger_extended(points, MIDDLE_TIP, MIDDLE_PIP)
@@ -92,7 +97,15 @@ def detect_gesture(points):
     if pinch_gap < PINCH_DISTANCE and middle_open:
         return "CLICK"
 
-    # 2) Mutthi: chaaron fingers band -> pause
+    # 2) Angootha upar, baaki fingers band -> Cursor Mode on/off
+    thumb_up = (
+        points[THUMB_TIP][1] < points[THUMB_IP][1] - 0.04
+        and points[THUMB_TIP][1] < points[WRIST][1] - 0.08
+    )
+    if thumb_up and not (index_open or middle_open or ring_open or pinky_open):
+        return "THUMBS_UP"
+
+    # 3) Mutthi: chaaron fingers band -> pause
     if not (index_open or middle_open or ring_open or pinky_open):
         return "PAUSE"
 
@@ -118,6 +131,32 @@ def detect_gesture(points):
         return "NEW_TAB"
 
     return "NONE"
+
+
+def map_to_screen(x, y, screen_width, screen_height, margin=CURSOR_MARGIN):
+    """
+    Camera wali position (0-1) ko screen ke pixel mein badlo.
+
+    Camera ke kinaron wala hissa chhor dete hain, taake haath ko
+    bohut zyada na hilana pade aur screen ke kone bhi mil jayen.
+    """
+    usable = 1 - 2 * margin
+    ratio_x = min(1.0, max(0.0, (x - margin) / usable))
+    ratio_y = min(1.0, max(0.0, (y - margin) / usable))
+    # Kinaron se 5 pixel andar rakho, warna PyAutoGUI ka failsafe ruk jata hai
+    screen_x = 5 + ratio_x * (screen_width - 10)
+    screen_y = 5 + ratio_y * (screen_height - 10)
+    return screen_x, screen_y
+
+
+def smooth_point(previous, target, factor=CURSOR_SMOOTHING):
+    """Cursor ko jhatke se nahi, narmi se nayi jagah le jao."""
+    if previous is None:
+        return target
+    return (
+        previous[0] + (target[0] - previous[0]) * factor,
+        previous[1] + (target[1] - previous[1]) * factor,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -191,8 +230,17 @@ def main():
     last_scroll_time = 0.0
     last_click_time = 0.0
     last_tab_time = 0.0
+    last_toggle_time = 0.0
     previous_gesture = "NONE"
     stable_count = 0
+
+    # Cursor Mode ki haalat
+    cursor_mode = False
+    cursor_position = None
+    dragging = False
+    pinch_frames = 0
+    release_frames = 0
+    screen_width, screen_height = pyautogui.size()
 
     print("AI Scrolling shuru ho gaya hai.")
     print("Browser/PDF par mouse rakho, phir index finger upar ya neeche karo.")
@@ -228,6 +276,7 @@ def main():
             result = hands.process(rgb_frame)
 
             gesture = "NONE"
+            points = None
 
             if result.multi_hand_landmarks:
                 hand_landmarks = result.multi_hand_landmarks[0]
@@ -246,7 +295,56 @@ def main():
                 stable_count = 1
 
             now = time.time()
-            if stable_count >= STABLE_FRAMES:
+
+            # Angootha upar = Cursor Mode on/off (ek gesture = ek dafa)
+            if (
+                gesture == "THUMBS_UP"
+                and stable_count >= STABLE_FRAMES
+                and now - last_toggle_time >= TAB_COOLDOWN
+            ):
+                cursor_mode = not cursor_mode
+                last_toggle_time = now
+                stable_count = 0
+                cursor_position = None
+                if dragging:
+                    pyautogui.mouseUp()
+                    dragging = False
+                print("Cursor Mode:", "ON" if cursor_mode else "OFF")
+
+            # Cursor Mode: index finger se cursor, pinch se click/drag
+            if cursor_mode:
+                if points is None:
+                    if dragging:
+                        pyautogui.mouseUp()
+                        dragging = False
+                elif gesture not in ("PAUSE", "THUMBS_UP"):
+                    target = map_to_screen(
+                        points[INDEX_TIP][0],
+                        points[INDEX_TIP][1],
+                        screen_width,
+                        screen_height,
+                    )
+                    cursor_position = smooth_point(cursor_position, target)
+                    pyautogui.moveTo(cursor_position[0], cursor_position[1])
+
+                    pinch_now = (
+                        distance(points[THUMB_TIP], points[INDEX_TIP])
+                        < PINCH_DISTANCE
+                    )
+                    if pinch_now:
+                        pinch_frames += 1
+                        release_frames = 0
+                        if pinch_frames >= 2 and not dragging:
+                            pyautogui.mouseDown()
+                            dragging = True
+                    else:
+                        release_frames += 1
+                        pinch_frames = 0
+                        if release_frames >= 2 and dragging:
+                            pyautogui.mouseUp()
+                            dragging = False
+
+            if stable_count >= STABLE_FRAMES and not cursor_mode:
                 if gesture == "SCROLL_UP" and now - last_scroll_time >= SCROLL_DELAY:
                     pyautogui.scroll(scroll_amount)
                     last_scroll_time = now
@@ -273,7 +371,8 @@ def main():
             cv2.rectangle(frame, (0, 0), (frame.shape[1], 70), (20, 60, 40), -1)
             cv2.putText(
                 frame,
-                f"Gesture: {gesture}   Speed: {scroll_amount}",
+                f"Gesture: {gesture}  Speed: {scroll_amount}  "
+                f"{'CURSOR MODE' if cursor_mode else 'SCROLL MODE'}",
                 (15, 30),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.8,
@@ -282,7 +381,7 @@ def main():
             )
             cv2.putText(
                 frame,
-                "1 finger scroll | 2 next tab | 3 prev tab | 4 new tab | Fist pause",
+                "1 scroll | 2/3/4 tabs | Thumb up = cursor mode | Fist pause",
                 (15, 58),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.55,
@@ -300,6 +399,8 @@ def main():
             elif key == ord("-"):
                 scroll_amount = max(1, scroll_amount - 1)
 
+    if dragging:
+        pyautogui.mouseUp()
     camera.release()
     cv2.destroyAllWindows()
     print("AI Scrolling band ho gaya. Allah Hafiz!")

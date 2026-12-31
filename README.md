@@ -15,6 +15,9 @@ scroll hota hai. Ye ek Computer Vision project hai jo
 | 4 fingers upar | Naya tab (Ctrl + T) |
 | Mutthi band (fist) | Pause — scroll ruk jayega |
 | Pinch (angootha + index finger milao) | Click |
+| Angootha upar (thumbs up) | Cursor Mode on/off |
+| Cursor Mode mein index finger hilao | Cursor hilega |
+| Cursor Mode mein pinch pakad kar hilao | Drag |
 | `Q` ya `Esc` | Program band |
 | `+` / `-` | Scroll speed zyada / kam |
 
