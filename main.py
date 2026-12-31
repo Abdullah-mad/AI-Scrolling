@@ -88,6 +88,29 @@ def is_finger_extended(points, tip, pip):
     return distance(points[tip], wrist) > distance(points[pip], wrist) * 1.08
 
 
+def is_open_palm(points):
+    """Paanchon fingers khuli hon to khula haath (open palm)."""
+    fingers_open = (
+        is_finger_extended(points, INDEX_TIP, INDEX_PIP)
+        and is_finger_extended(points, MIDDLE_TIP, MIDDLE_PIP)
+        and is_finger_extended(points, RING_TIP, RING_PIP)
+        and is_finger_extended(points, PINKY_TIP, PINKY_PIP)
+    )
+    thumb_out = distance(points[THUMB_TIP], points[INDEX_MCP]) > 0.09
+    return fingers_open and thumb_out
+
+
+def palm_swipe_action(start_y, current_y, elapsed):
+    """Khula haath neeche dhakelo to minimize, upar uthao to maximize."""
+    if elapsed > 0.7:
+        return None
+    if current_y - start_y > 0.18:
+        return "minimize"
+    if start_y - current_y > 0.18:
+        return "maximize"
+    return None
+
+
 def detect_gesture(points):
     """
     21 hand landmarks (x, y) le kar gesture ka naam wapas karo.
@@ -313,6 +336,9 @@ def main():
     last_click_time = 0.0
     last_tab_time = 0.0
     last_toggle_time = 0.0
+    palm_start_y = None
+    palm_start_time = 0.0
+    last_window_time = 0.0
     previous_gesture = "NONE"
     stable_count = 0
 
@@ -529,9 +555,39 @@ def main():
                         else:
                             release_frames = 0
 
+            # Khula haath neeche = window minimize, upar = maximize
+            if points is not None and is_open_palm(points):
+                palm_y = points[9][1]
+                if palm_start_y is None:
+                    palm_start_y = palm_y
+                    palm_start_time = now
+                else:
+                    action = palm_swipe_action(
+                        palm_start_y, palm_y, now - palm_start_time
+                    )
+                    if action and now - last_window_time >= 1.5:
+                        if action == "minimize":
+                            pyautogui.hotkey("win", "down")
+                        else:
+                            pyautogui.hotkey("win", "up")
+                        last_window_time = now
+                        palm_start_y = palm_y
+                        palm_start_time = now
+                        print("Window:", action)
+                    elif now - palm_start_time > 0.7:
+                        palm_start_y = palm_y
+                        palm_start_time = now
+            else:
+                palm_start_y = None
+
             # Tab wale gestures dono modes mein chalte hain
             if (
                 gesture in ("NEXT_TAB", "PREV_TAB", "NEW_TAB")
+                and not (
+                    gesture == "NEW_TAB"
+                    and points is not None
+                    and is_open_palm(points)
+                )
                 and stable_count >= STABLE_FRAMES
                 and now - last_tab_time >= TAB_COOLDOWN
             ):
