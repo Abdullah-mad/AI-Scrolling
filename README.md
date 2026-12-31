@@ -17,7 +17,8 @@ scroll hota hai. Ye ek Computer Vision project hai jo
 | Pinch (angootha + index finger milao) | Click |
 | Angootha upar (thumbs up) | Cursor Mode on/off |
 | Cursor Mode mein index finger hilao | Cursor hilega |
-| Cursor Mode mein pinch pakad kar hilao | Drag |
+| Cursor Mode mein chhota pinch karke foran chhodo | Click |
+| Cursor Mode mein pinch pakad kar hilao | Drag (pinch pakde rakho, chhodne par drop) |
 | Cursor Mode mein `+` / `-` | Cursor speed 1-10 set karo (finger tez hilane se cursor bhi tez jump leta hai) |
 | `Q` ya `Esc` | Program band |
 | `+` / `-` | Scroll speed zyada / kam |
