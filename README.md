@@ -8,11 +8,13 @@ scroll hota hai. Ye ek Computer Vision project hai jo
 
 | Gesture | Kaam |
 | --- | --- |
-| Sirf index finger upar ki taraf | Scroll up |
-| Sirf index finger neeche ki taraf | Scroll down |
+| 1 finger upar ki taraf | Scroll up |
+| 1 finger neeche ki taraf | Scroll down |
+| 2 fingers upar | Agla tab (Ctrl + Tab) |
+| 3 fingers upar | Pichla tab (Ctrl + Shift + Tab) |
+| 4 fingers upar | Naya tab (Ctrl + T) |
 | Mutthi band (fist) | Pause — scroll ruk jayega |
 | Pinch (angootha + index finger milao) | Click |
-| Poora haath khula | Ready — koi action nahi |
 | `Q` ya `Esc` | Program band |
 | `+` / `-` | Scroll speed zyada / kam |
 
@@ -30,10 +32,19 @@ Zip extract karo, phir us folder mein terminal (PowerShell/CMD) kholo:
 
 ```powershell
 py -3.11 -m venv venv
-venv\Scripts\activate
+.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python main.py
 ```
+
+> Agar `Activate.ps1` par "running scripts is disabled" ka error aaye to
+> system ki setting change karne ki zaroorat nahi. Venv wala Python
+> seedha is tarah use karo:
+>
+> ```powershell
+> .\venv\Scripts\python.exe -m pip install -r requirements.txt
+> .\venv\Scripts\python.exe main.py
+> ```
 
 ## Mac / Linux par chalana
 
@@ -47,6 +58,33 @@ python main.py
 > Mac par pehli dafa camera aur Accessibility ki permission maangega.
 > System Settings mein ja kar Terminal ko dono permissions de do,
 > warna scroll/click kaam nahi karega.
+
+## PC mein camera nahi hai? Phone ko camera banao
+
+Haan, phone ko PC ka webcam bana sakte ho:
+
+1. Phone par **DroidCam** ya **Iriun Webcam** app install karo
+   (Android aur iPhone dono par milta hai).
+2. PC par usi app ka Windows client install karo.
+3. Phone aur PC ko **ek hi Wi-Fi** par rakho, dono apps kholo aur
+   connect karo. Phone ki camera wali tasveer PC par nazar aani chahiye.
+4. Phone ko screen ke saamne kisi stand ya kitaabon par is tarah rakho
+   ke tumhara haath camera mein saaf nazar aaye.
+5. Ab `python main.py` chalao. Program camera khud dhoond lega
+   (0, 1, 2 number try karta hai).
+
+Agar phir bhi camera na khule to number de kar try karo:
+
+```powershell
+.\venv\Scripts\python.exe main.py --camera 1
+```
+
+Android par **IP Webcam** app se stream URL bhi chal sakta hai
+(app mein jo address mile, wahi likho):
+
+```powershell
+.\venv\Scripts\python.exe main.py --camera http://192.168.1.10:8080/video
+```
 
 ## Use kaise karna hai
 
@@ -69,6 +107,11 @@ python main.py
 - **Gesture pehchana nahi ja raha:** Haath camera se takreeban
   40–70 cm door rakho aur roshni achi rakho. Sirf index finger khuli
   rakho, baaki fingers band.
+- **Detection slow / delay hai:** Phone wale camera (IP Webcam) mein
+  Video preferences mein ja kar resolution **640×480** kar do, is se
+  video halki ho jayegi aur delay kam ho jayega. Phone aur PC ko
+  router ke qareeb rakho. Scroll speed kam lage to camera window
+  mein `+` daba kar barha lo.
 
 ## Code kaise kaam karta hai
 

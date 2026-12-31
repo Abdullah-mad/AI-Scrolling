@@ -3,8 +3,11 @@ AI Scrolling - Haath ke gesture se computer scroll karo
 ========================================================
 
 Gestures:
-    Sirf index finger upar   -> Scroll UP
-    Sirf index finger neeche -> Scroll DOWN
+    1 finger upar            -> Scroll UP
+    1 finger neeche          -> Scroll DOWN
+    2 fingers upar           -> Agla tab (Ctrl + Tab)
+    3 fingers upar           -> Pichla tab (Ctrl + Shift + Tab)
+    4 fingers upar           -> Naya tab (Ctrl + T)
     Mutthi (fist)            -> Pause (koi scroll nahi)
     Pinch (angootha + index) -> Click
     Q dabao                  -> Program band
@@ -14,10 +17,18 @@ Chalane se pehle:
     pip install -r requirements.txt
     python main.py
 
+Phone ko camera banana ho to DroidCam ya Iriun se phone ko PC se
+connect karo, phir yehi command chalao. Agar camera na khule to
+doosra camera number try karo:
+    python main.py --camera 1
+IP Webcam app ka stream bhi chal sakta hai:
+    python main.py --camera http://192.168.1.10:8080/video
+
 Tip: Browser ya PDF khol kar mouse pointer us page par rakho.
 Camera wali window ko side par rakho, taake scroll page par ho.
 """
 
+import argparse
 import math
 import time
 
@@ -25,10 +36,11 @@ import time
 # Settings (in values ko apni marzi se change kar sakte ho)
 # ---------------------------------------------------------------------------
 CAMERA_INDEX = 0          # Agar external camera hai to 1 kar ke dekho
-SCROLL_AMOUNT = 4         # Ek dafa mein kitna scroll ho
-SCROLL_DELAY = 0.09       # Do scrolls ke darmiyan waqfa (seconds)
+SCROLL_AMOUNT = 8         # Ek dafa mein kitna scroll ho
+SCROLL_DELAY = 0.05       # Do scrolls ke darmiyan waqfa (seconds)
 CLICK_COOLDOWN = 0.9      # Do clicks ke darmiyan kam se kam waqfa
-STABLE_FRAMES = 3         # Gesture kitni frames stable rahe tab action ho
+TAB_COOLDOWN = 1.0        # Do tab actions ke darmiyan kam se kam waqfa
+STABLE_FRAMES = 2         # Gesture kitni frames stable rahe tab action ho
 PINCH_DISTANCE = 0.05     # Angootha aur index kitne qareeb hon to pinch
 
 # MediaPipe hand landmarks ke numbers
@@ -66,7 +78,8 @@ def detect_gesture(points):
     21 hand landmarks (x, y) le kar gesture ka naam wapas karo.
 
     Wapas milne wale naam:
-        SCROLL_UP, SCROLL_DOWN, PAUSE, CLICK, READY, NONE
+        SCROLL_UP, SCROLL_DOWN, NEXT_TAB, PREV_TAB, NEW_TAB,
+        PAUSE, CLICK, NONE
     """
     index_open = is_finger_extended(points, INDEX_TIP, INDEX_PIP)
     middle_open = is_finger_extended(points, MIDDLE_TIP, MIDDLE_PIP)
@@ -94,9 +107,15 @@ def detect_gesture(points):
             return "SCROLL_DOWN"
         return "NONE"
 
-    # 4) Poora haath khula -> ready, lekin koi action nahi
-    if index_open and middle_open and ring_open and pinky_open:
-        return "READY"
+    # 4) Tab wale gestures: fingers upar ki taraf hon tab hi.
+    #    2 fingers = agla tab, 3 fingers = pichla tab, 4 fingers = naya tab.
+    fingers_up = points[INDEX_TIP][1] < points[INDEX_MCP][1] - 0.05
+    if fingers_up and index_open and middle_open and not (ring_open or pinky_open):
+        return "NEXT_TAB"
+    if fingers_up and index_open and middle_open and ring_open and not pinky_open:
+        return "PREV_TAB"
+    if fingers_up and index_open and middle_open and ring_open and pinky_open:
+        return "NEW_TAB"
 
     return "NONE"
 
@@ -104,7 +123,44 @@ def detect_gesture(points):
 # ---------------------------------------------------------------------------
 # Camera wala hissa
 # ---------------------------------------------------------------------------
+def parse_args():
+    parser = argparse.ArgumentParser(description="AI Scrolling - hand gesture scrolling")
+    parser.add_argument(
+        "--camera",
+        default=str(CAMERA_INDEX),
+        help="Camera number (0, 1, 2) ya IP Webcam ka URL",
+    )
+    return parser.parse_args()
+
+
+def open_camera(cv2, source):
+    """
+    Camera kholo. Number diya ho to woh camera pehle try karo,
+    na khule to 0, 1, 2 bhi try karo (phone wala virtual camera
+    aksar 1 number par hota hai). URL diya ho to seedha wahi kholo.
+    """
+    if not source.isdigit():
+        camera = cv2.VideoCapture(source)
+        # Sirf sab se naya frame rakho, purane frames delay barhate hain
+        camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        return camera, source
+
+    tried = []
+    for index in [int(source), 0, 1, 2]:
+        if index in tried:
+            continue
+        tried.append(index)
+        camera = cv2.VideoCapture(index)
+        if camera.isOpened():
+            success, _frame = camera.read()
+            if success:
+                return camera, index
+        camera.release()
+    return None, None
+
+
 def main():
+    args = parse_args()
     # Ye imports yahan is liye hain taake upar wala gesture code
     # in libraries ke baghair bhi test ho sake.
     try:
@@ -121,16 +177,20 @@ def main():
     mp_hands = mp.solutions.hands
     mp_draw = mp.solutions.drawing_utils
 
-    camera = cv2.VideoCapture(CAMERA_INDEX)
-    if not camera.isOpened():
+    camera, camera_source = open_camera(cv2, args.camera)
+    if camera is None:
         print("Camera nahi khula. Check karo:")
+        print("- Phone wala camera use kar rahe ho to DroidCam/Iriun app")
+        print("  phone aur PC dono par khula aur connected hai?")
         print("- Koi aur app to camera use nahi kar rahi?")
         print("- Windows Settings > Privacy > Camera mein permission on hai?")
         return
+    print(f"Camera khul gaya hai: {camera_source}")
 
     scroll_amount = SCROLL_AMOUNT
     last_scroll_time = 0.0
     last_click_time = 0.0
+    last_tab_time = 0.0
     previous_gesture = "NONE"
     stable_count = 0
 
@@ -138,9 +198,14 @@ def main():
     print("Browser/PDF par mouse rakho, phir index finger upar ya neeche karo.")
     print("Band karne ke liye camera window mein Q dabao.")
 
+    # Window ko chhota-bara karne ke qabil banao aur corner size se shuru karo
+    cv2.namedWindow("AI Scrolling - Abdullah", cv2.WINDOW_NORMAL)
+    cv2.resizeWindow("AI Scrolling - Abdullah", 640, 480)
+
     with mp_hands.Hands(
         static_image_mode=False,
         max_num_hands=1,
+        model_complexity=0,  # Halka model = tez detection, kam delay
         min_detection_confidence=0.7,
         min_tracking_confidence=0.7,
     ) as hands:
@@ -152,6 +217,13 @@ def main():
 
             # Mirror view, taake haath hilana natural lage
             frame = cv2.flip(frame, 1)
+
+            # Bara frame chhota kar do, detection tez ho jayegi
+            if frame.shape[1] > 640:
+                scale = 640 / frame.shape[1]
+                frame = cv2.resize(
+                    frame, (640, int(frame.shape[0] * scale))
+                )
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             result = hands.process(rgb_frame)
 
@@ -185,6 +257,17 @@ def main():
                     pyautogui.click()
                     last_click_time = now
                     stable_count = 0  # Ek pinch = sirf ek click
+                elif gesture in ("NEXT_TAB", "PREV_TAB", "NEW_TAB") and (
+                    now - last_tab_time >= TAB_COOLDOWN
+                ):
+                    if gesture == "NEXT_TAB":
+                        pyautogui.hotkey("ctrl", "tab")
+                    elif gesture == "PREV_TAB":
+                        pyautogui.hotkey("ctrl", "shift", "tab")
+                    else:
+                        pyautogui.hotkey("ctrl", "t")
+                    last_tab_time = now
+                    stable_count = 0  # Ek gesture = sirf ek tab action
 
             # Screen par maloomat dikhao
             cv2.rectangle(frame, (0, 0), (frame.shape[1], 70), (20, 60, 40), -1)
@@ -199,7 +282,7 @@ def main():
             )
             cv2.putText(
                 frame,
-                "Index up/down = scroll | Fist = pause | Pinch = click | Q = quit",
+                "1 finger scroll | 2 next tab | 3 prev tab | 4 new tab | Fist pause",
                 (15, 58),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.55,
@@ -213,7 +296,7 @@ def main():
             if key in (ord("q"), ord("Q"), 27):  # Q ya Esc
                 break
             if key in (ord("+"), ord("=")):
-                scroll_amount = min(12, scroll_amount + 1)
+                scroll_amount = min(20, scroll_amount + 1)
             elif key == ord("-"):
                 scroll_amount = max(1, scroll_amount - 1)
 
