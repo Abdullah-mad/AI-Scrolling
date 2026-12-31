@@ -43,13 +43,14 @@ CAMERA_INDEX = 0          # Agar external camera hai to 1 kar ke dekho
 SCROLL_AMOUNT = 25        # Ek dafa mein kitna scroll ho
 SCROLL_DELAY = 0.05       # Do scrolls ke darmiyan waqfa (seconds)
 CLICK_COOLDOWN = 0.9      # Do clicks ke darmiyan kam se kam waqfa
-TAB_COOLDOWN = 1.0        # Do tab actions ke darmiyan kam se kam waqfa
+TAB_COOLDOWN = 0.7        # Do tab actions ke darmiyan kam se kam waqfa
 STABLE_FRAMES = 2         # Gesture kitni frames stable rahe tab action ho
 PINCH_DISTANCE = 0.05     # Angootha aur index kitne qareeb hon to pinch
 CURSOR_SMOOTHING = 0.4    # Cursor kitna smooth chale (0-1, zyada = tez)
+CURSOR_SPEED = 6          # Cursor speed level (1-10, + / - se badlo)
 CURSOR_MARGIN = 0.15      # Camera ke kinaron ka hissa jo screen se bahar hai
-PROCESS_WIDTH = 480       # Detection ke liye frame ki chorai (chhota = tez)
-DETECT_EVERY_N_FRAMES = 2  # Har doosri frame par detection (delay kam)
+PROCESS_WIDTH = 400       # Detection ke liye frame ki chorai (chhota = tez)
+DETECT_EVERY_N_FRAMES = 1  # Har frame par detection (command foran pakde)
 
 # MediaPipe hand landmarks ke numbers
 WRIST = 0
@@ -158,6 +159,17 @@ def overlay_layout(frame_width):
     title_scale = max(0.45, frame_width / 850)
     subtitle_scale = max(0.35, frame_width / 1150)
     return bar_height, title_scale, subtitle_scale
+
+
+def cursor_smoothing(speed_level, move_distance=0):
+    """Speed level aur finger ki raftaar se cursor ki tezzi rakho.
+
+    Finger tez hilao to cursor bara jump leta hai, ahista hilao to
+    precise rehta hai.
+    """
+    base = 0.2 + 0.07 * max(1, min(10, speed_level))
+    boost = min(0.25, move_distance / 4000)
+    return min(0.95, base + boost)
 
 
 def smooth_point(previous, target, factor=CURSOR_SMOOTHING):
@@ -279,6 +291,7 @@ def main():
     reader = LatestFrameReader(camera).start()
 
     scroll_amount = SCROLL_AMOUNT
+    cursor_speed = CURSOR_SPEED
     last_scroll_time = 0.0
     last_click_time = 0.0
     last_tab_time = 0.0
@@ -306,8 +319,8 @@ def main():
         static_image_mode=False,
         max_num_hands=1,
         model_complexity=0,  # Halka model = tez detection, kam delay
-        min_detection_confidence=0.7,
-        min_tracking_confidence=0.7,
+        min_detection_confidence=0.5,
+        min_tracking_confidence=0.5,
     ) as hands:
         frame_count = 0
         last_frame_id = 0
@@ -401,7 +414,17 @@ def main():
                         screen_width,
                         screen_height,
                     )
-                    cursor_position = smooth_point(cursor_position, target)
+                    move_distance = 0
+                    if cursor_position is not None:
+                        move_distance = (
+                            (target[0] - cursor_position[0]) ** 2
+                            + (target[1] - cursor_position[1]) ** 2
+                        ) ** 0.5
+                    cursor_position = smooth_point(
+                        cursor_position,
+                        target,
+                        factor=cursor_smoothing(cursor_speed, move_distance),
+                    )
                     pyautogui.moveTo(cursor_position[0], cursor_position[1])
 
                     pinch_now = (
@@ -458,7 +481,8 @@ def main():
             frame = cv2.addWeighted(overlay, 0.75, frame, 0.25, 0)
             cv2.putText(
                 frame,
-                f"{gesture} | Speed {scroll_amount} | "
+                f"{gesture} | "
+                f"{'Cursor ' + str(cursor_speed) if cursor_mode else 'Speed ' + str(scroll_amount)} | "
                 f"{'CURSOR' if cursor_mode else 'SCROLL'}",
                 (10, int(bar_height * 0.45)),
                 cv2.FONT_HERSHEY_SIMPLEX,
@@ -468,7 +492,11 @@ def main():
             )
             cv2.putText(
                 frame,
-                "1 scroll | 2/3/4 tabs | Thumb = cursor",
+                (
+                    "Thumb = scroll | + / - = cursor speed"
+                    if cursor_mode
+                    else "1 scroll | 2/3/4 tabs | Thumb = cursor"
+                ),
                 (10, int(bar_height * 0.85)),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 subtitle_scale,
@@ -489,9 +517,15 @@ def main():
             if key in (ord("q"), ord("Q"), 27):  # Q ya Esc
                 break
             if key in (ord("+"), ord("=")):
-                scroll_amount = min(40, scroll_amount + 1)
+                if cursor_mode:
+                    cursor_speed = min(10, cursor_speed + 1)
+                else:
+                    scroll_amount = min(40, scroll_amount + 1)
             elif key == ord("-"):
-                scroll_amount = max(1, scroll_amount - 1)
+                if cursor_mode:
+                    cursor_speed = max(1, cursor_speed - 1)
+                else:
+                    scroll_amount = max(1, scroll_amount - 1)
 
     if dragging:
         pyautogui.mouseUp()

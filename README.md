@@ -18,6 +18,7 @@ scroll hota hai. Ye ek Computer Vision project hai jo
 | Angootha upar (thumbs up) | Cursor Mode on/off |
 | Cursor Mode mein index finger hilao | Cursor hilega |
 | Cursor Mode mein pinch pakad kar hilao | Drag |
+| Cursor Mode mein `+` / `-` | Cursor speed 1-10 set karo (finger tez hilane se cursor bhi tez jump leta hai) |
 | `Q` ya `Esc` | Program band |
 | `+` / `-` | Scroll speed zyada / kam |
 
@@ -116,9 +117,13 @@ Android par **IP Webcam** app se stream URL bhi chal sakta hai
   kar do, is se video halki ho jayegi aur delay bohut kam ho jayega.
   Phone aur PC ko router ke qareeb rakho aur ek hi Wi-Fi par rakho.
   Code khud bhi sirf sab se naya frame leta hai, purane frames phenk
-  deta hai, aur detection chhote frame par har doosri frame mein
-  karta hai. Scroll speed kam lage to camera window mein `+` daba
-  kar barha lo, zyada lage to `-` se kam kar lo.
+  deta hai, aur detection chhote frame par har frame mein karta hai
+  taake command foran pakde. Phone aur PC ek hi Wi-Fi par, router ke
+  qareeb rakho. Sab se tez aur stable tareeqa phone ko USB cable se
+  PC se jod kar USB tethering on karna hai, phir IP Webcam ka naya
+  address istemal karo, video cable se aayegi aur delay sab se kam
+  hoga. Scroll speed kam lage to camera window mein `+` daba kar
+  barha lo, zyada lage to `-` se kam kar lo.
 
 ## Code kaise kaam karta hai
 
