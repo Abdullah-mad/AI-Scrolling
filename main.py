@@ -46,9 +46,12 @@ CLICK_COOLDOWN = 0.9      # Do clicks ke darmiyan kam se kam waqfa
 TAB_COOLDOWN = 0.7        # Do tab actions ke darmiyan kam se kam waqfa
 STABLE_FRAMES = 2         # Gesture kitni frames stable rahe tab action ho
 PINCH_DISTANCE = 0.05     # Angootha aur index kitne qareeb hon to pinch
-PINCH_RELEASE_DISTANCE = 0.075  # Itna khul jaye tab pinch khatam samjho
-CLICK_MAX_TIME = 0.4      # Itni dair ke andar pinch chhodo to click
-DRAG_MOVE_PIXELS = 70     # Pinch pakad kar itna hilao to drag shuru
+PINCH_RELEASE_DISTANCE = 0.11  # Itna khul jaye tab pinch khatam samjho
+DRAG_RELEASE_FRAMES = 8   # Pinch itni frames khula rahe tab drag chhodo
+HAND_LOST_GRACE_FRAMES = 10  # Haath itni frames ghayab ho tab drag chhodo
+CLICK_MAX_TIME = 0.7      # Itni dair ke andar pinch chhodo to click
+DRAG_HOLD_TIME = 0.8      # Pinch itni dair pakdo to drag shuru
+DRAG_MOVE_PIXELS = 140    # Pinch pakad kar itna hilao to drag shuru
 CURSOR_SMOOTHING = 0.4    # Cursor kitna smooth chale (0-1, zyada = tez)
 CURSOR_SPEED = 6          # Cursor speed level (1-10, + / - se badlo)
 CURSOR_MARGIN = 0.15      # Camera ke kinaron ka hissa jo screen se bahar hai
@@ -181,7 +184,7 @@ def decide_pinch_action(elapsed, movement, released):
         if elapsed <= CLICK_MAX_TIME and movement < DRAG_MOVE_PIXELS:
             return "click"
         return "cancel"
-    if elapsed >= CLICK_MAX_TIME or movement >= DRAG_MOVE_PIXELS:
+    if elapsed >= DRAG_HOLD_TIME or movement >= DRAG_MOVE_PIXELS:
         return "drag"
     return "wait"
 
@@ -321,6 +324,7 @@ def main():
     pinch_start_time = 0.0
     pinch_start_position = None
     release_frames = 0
+    hand_lost_frames = 0
     screen_width, screen_height = pyautogui.size()
 
     print("AI Scrolling shuru ho gaya hai.")
@@ -423,18 +427,37 @@ def main():
             if cursor_mode:
                 if points is None:
                     pinch_pending = False
-                    if dragging:
+                    hand_lost_frames += 1
+                    # Haath pal bhar ghayab ho to drag foran na chhodo
+                    if dragging and hand_lost_frames >= HAND_LOST_GRACE_FRAMES:
                         pyautogui.mouseUp()
                         dragging = False
-                elif gesture not in ("PAUSE", "THUMBS_UP"):
-                    target = map_to_screen(
-                        points[INDEX_TIP][0],
-                        points[INDEX_TIP][1],
-                        screen_width,
-                        screen_height,
-                    )
+                        hand_lost_frames = 0
+                elif gesture != "THUMBS_UP" and (
+                    gesture != "PAUSE"
+                    or distance(points[THUMB_TIP], points[INDEX_TIP])
+                    < PINCH_RELEASE_DISTANCE
+                ):
+                    # Tight pinch kabhi PAUSE jaisa lagta hai, use bhi
+                    # pinch hi samjho taake drag ruk na jaye
+                    hand_lost_frames = 0
                     pinch_gap = distance(
                         points[THUMB_TIP], points[INDEX_TIP]
+                    )
+                    if pinch_gap < PINCH_RELEASE_DISTANCE:
+                        # Pinch mein angoothe aur index ke darmiyan wala
+                        # nuqta lo, cursor idhar udhar nahi bhagega
+                        target_point = (
+                            (points[THUMB_TIP][0] + points[INDEX_TIP][0]) / 2,
+                            (points[THUMB_TIP][1] + points[INDEX_TIP][1]) / 2,
+                        )
+                    else:
+                        target_point = points[INDEX_TIP]
+                    target = map_to_screen(
+                        target_point[0],
+                        target_point[1],
+                        screen_width,
+                        screen_height,
                     )
 
                     if not dragging and not pinch_pending:
@@ -491,7 +514,7 @@ def main():
                             cursor_position,
                             target,
                             factor=min(
-                                0.65, cursor_smoothing(cursor_speed)
+                                0.5, cursor_smoothing(cursor_speed)
                             ),
                         )
                         pyautogui.moveTo(
@@ -499,7 +522,7 @@ def main():
                         )
                         if pinch_gap > PINCH_RELEASE_DISTANCE:
                             release_frames += 1
-                            if release_frames >= 3:
+                            if release_frames >= DRAG_RELEASE_FRAMES:
                                 pyautogui.mouseUp()
                                 dragging = False
                                 release_frames = 0
