@@ -125,16 +125,19 @@ def detect_gesture(points):
     ring_open = is_finger_extended(points, RING_TIP, RING_PIP)
     pinky_open = is_finger_extended(points, PINKY_TIP, PINKY_PIP)
 
-    # 1) Pinch: angootha aur index finger ki nokain qareeb hon.
-    #    Middle finger khuli ho to ye mutthi se alag pehchana jata hai.
+    # 1) Pinch: angootha aur index finger ki nokain qareeb hon aur
+    #    nokain mutthi ki tarah andar dabi hui na hon.
     pinch_gap = distance(points[THUMB_TIP], points[INDEX_TIP])
-    if pinch_gap < PINCH_DISTANCE and middle_open:
+    if pinch_gap < PINCH_DISTANCE and (
+        middle_open or points[INDEX_TIP][1] < points[INDEX_MCP][1] + 0.02
+    ):
         return "CLICK"
 
     # 2) Angootha upar, baaki fingers band -> Cursor Mode on/off
     thumb_up = (
         points[THUMB_TIP][1] < points[THUMB_IP][1] - 0.04
         and points[THUMB_TIP][1] < points[WRIST][1] - 0.08
+        and pinch_gap > 0.12  # Pinch ko thumbs up na samjho
     )
     if thumb_up and not (index_open or middle_open or ring_open or pinky_open):
         return "THUMBS_UP"
@@ -143,6 +146,7 @@ def detect_gesture(points):
     thumb_down = (
         points[THUMB_TIP][1] > points[THUMB_IP][1] + 0.03
         and points[THUMB_TIP][1] > points[9][1] + 0.05
+        and pinch_gap > 0.12
     )
     if thumb_down and not (index_open or middle_open or ring_open or pinky_open):
         return "THUMBS_DOWN"
