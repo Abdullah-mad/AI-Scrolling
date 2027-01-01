@@ -40,7 +40,7 @@ import time
 # Settings (in values ko apni marzi se change kar sakte ho)
 # ---------------------------------------------------------------------------
 CAMERA_INDEX = 0          # Agar external camera hai to 1 kar ke dekho
-SCROLL_AMOUNT = 40        # Ek dafa mein kitna scroll ho
+SCROLL_AMOUNT = 100       # Ek dafa mein kitna scroll ho
 SCROLL_DELAY = 0.05       # Do scrolls ke darmiyan waqfa (seconds)
 CLICK_COOLDOWN = 0.9      # Do clicks ke darmiyan kam se kam waqfa
 TAB_COOLDOWN = 0.7        # Do tab actions ke darmiyan kam se kam waqfa
@@ -699,7 +699,7 @@ def main():
                 if cursor_mode:
                     cursor_speed = min(10, cursor_speed + 1)
                 else:
-                    scroll_amount = min(60, scroll_amount + 1)
+                    scroll_amount = min(150, scroll_amount + 1)
             elif key == ord("-"):
                 if cursor_mode:
                     cursor_speed = max(1, cursor_speed - 1)
