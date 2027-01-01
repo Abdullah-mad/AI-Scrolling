@@ -112,6 +112,25 @@ def palm_swipe_action(start_y, current_y, elapsed):
     return None
 
 
+def is_valid_hand(points):
+    """Asli haath hai ya kandha/kapra ghalti se pakda gaya hai?
+
+    Asli haath frame mein munasib bara hota hai aur kalai se beech
+    wali finger ki jar tak ka faasla bhi theek hota hai. Chhota sa
+    nuqton ka guchha kandhe par bane to use haath na samjho.
+    """
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    width = max(xs) - min(xs)
+    height = max(ys) - min(ys)
+    palm_length = distance(points[WRIST], points[9])
+    return (
+        width >= 0.10
+        and height >= 0.14
+        and 0.07 <= palm_length <= 0.45
+    )
+
+
 def detect_gesture(points):
     """
     21 hand landmarks (x, y) le kar gesture ka naam wapas karo.
@@ -380,8 +399,8 @@ def main():
         static_image_mode=False,
         max_num_hands=1,
         model_complexity=1,  # Behtar model, haath ke peeche wala hissa bhi pakde
-        min_detection_confidence=0.4,
-        min_tracking_confidence=0.4,
+        min_detection_confidence=0.6,
+        min_tracking_confidence=0.5,
     ) as hands:
         frame_count = 0
         last_frame_id = 0
@@ -419,11 +438,16 @@ def main():
             if frame_count % DETECT_EVERY_N_FRAMES == 0:
                 rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 result = hands.process(rgb_frame)
+                valid_hands = []
                 if result.multi_hand_landmarks:
-                    last_hand_landmarks = result.multi_hand_landmarks[0]
-                    last_points = [
-                        (lm.x, lm.y) for lm in last_hand_landmarks.landmark
-                    ]
+                    for hand_landmarks in result.multi_hand_landmarks:
+                        candidate = [
+                            (lm.x, lm.y) for lm in hand_landmarks.landmark
+                        ]
+                        if is_valid_hand(candidate):
+                            valid_hands.append((hand_landmarks, candidate))
+                if valid_hands:
+                    last_hand_landmarks, last_points = valid_hands[0]
                     last_gesture = detect_gesture(last_points)
                 else:
                     last_hand_landmarks = None
